@@ -14,12 +14,29 @@
  * Required EEPROM size is 8 + MAX_GA_CALLBACKS * 3 + 2 + MAX_CONFIG_SPACE which is 552 by default
  */
 #define EEPROM_SIZE 1024            // [Default 1024]
+// Every table below can be sized from the build (-D MAX_...=n), so a firmware
+// pays only for the slots it uses. The defaults are the library's own.
+#ifndef MAX_CALLBACK_ASSIGNMENTS
 #define MAX_CALLBACK_ASSIGNMENTS 10 // [Default 10] Maximum number of group address callbacks that can be stored
+#endif
+#ifndef MAX_CALLBACKS
 #define MAX_CALLBACKS 10            // [Default 10] Maximum number of callbacks that can be stored
+#endif
+#ifndef MAX_CONFIGS
 #define MAX_CONFIGS 20              // [Default 20] Maximum number of config items that can be stored
+#endif
+#ifndef MAX_CONFIG_SPACE
 #define MAX_CONFIG_SPACE 0x0200     // [Default 0x0200] Maximum number of bytes that can be stored for custom config
+#endif
 
+#ifndef MAX_FEEDBACKS
 #define MAX_FEEDBACKS 20 // [Default 20] Maximum number of feedbacks that can be shown
+#endif
+
+#if MAX_CALLBACK_ASSIGNMENTS < 1 || MAX_CALLBACK_ASSIGNMENTS > 254 || MAX_CALLBACKS < 1 || MAX_CALLBACKS > 254 || \
+    MAX_CONFIGS < 1 || MAX_CONFIGS > 254 || MAX_FEEDBACKS < 1 || MAX_FEEDBACKS > 254 || MAX_CONFIG_SPACE < 1
+#error "esp-knx-ip: every MAX_ value must be between 1 and 254 (the ids are uint8_t and 255 means \"none\")"
+#endif
 
 // Callbacks
 #define ALLOW_MULTIPLE_CALLBACKS_PER_ADDRESS 1 // [Default 0] Set to 1 to always test all assigned callbacks. This allows for multiple callbacks being assigned to the same address. If disabled, only the first assigned will be called.
@@ -409,10 +426,11 @@ typedef struct __callback
   String name;
 } callback_t;
 
+// The address first: after a lone uint8_t it was padded to 6 bytes a slot.
 typedef struct __callback_assignment
 {
-  uint8_t slot_flags;
   address_t address;
+  uint8_t slot_flags;
   callback_id_t callback_id;
 } callback_assignment_t;
 
@@ -427,7 +445,14 @@ public:
   void reload();
   void loop();
   callback_id_t callback_register(String name, callback_fptr_t cb, void *arg = nullptr, enable_condition_t cond = nullptr);
+  // Binds a group address to a callback. Assigning the same address to the
+  // same callback again returns the existing assignment instead of taking a
+  // new slot (each copy would also call the callback once more per telegram).
+  // Returns -1 (CALLBACK_ASSIGNMENT_ID_MAX) when the table is full.
   callback_assignment_id_t callback_assign(callback_id_t id, address_t val);
+  // Slots in use and the table size, for a caller that has to report a full table.
+  uint8_t callback_assignments_used() const;
+  static constexpr uint8_t callback_assignments_capacity() { return MAX_CALLBACK_ASSIGNMENTS; }
   void callback_deregister(callback_id_t id);
   void callback_unassign(callback_assignment_id_t id);
 

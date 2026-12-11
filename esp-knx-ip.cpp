@@ -87,7 +87,7 @@ callback_assignment_id_t ESPKNXIP::__callback_register_assignment(address_t addr
       callback_assignments[aid].callback_id = id;
 
       free_callback_assignment_slots--;
-      return id;
+      return aid;
     }
   }
   return -1;
@@ -263,12 +263,29 @@ callback_assignment_id_t ESPKNXIP::callback_assign(callback_id_t id, address_t v
   if (!__callback_is_id_valid(id))
     return -1;
 
+  // The same address on the same callback is one assignment, however many
+  // times it is asked for: a caller that binds a/l/m, a/l/0 and a/0/0 for each
+  // of its devices repeats a/l/0 and a/0/0 for every device on that line.
+  for (callback_assignment_id_t aid = 0; aid < registered_callback_assignments; ++aid)
+  {
+    if ((callback_assignments[aid].slot_flags & SLOT_FLAGS_USED) &&
+        callback_assignments[aid].callback_id == id &&
+        callback_assignments[aid].address.value == val.value)
+      return aid;
+  }
+
   return __callback_register_assignment(val, id);
+}
+
+uint8_t ESPKNXIP::callback_assignments_used() const
+{
+  return registered_callback_assignments - free_callback_assignment_slots;
 }
 
 void ESPKNXIP::callback_unassign(callback_assignment_id_t id)
 {
-  if (!__callback_is_id_valid(id))
+  // An assignment id, not a callback id: check it against the assignments.
+  if (id >= registered_callback_assignments || !(callback_assignments[id].slot_flags & SLOT_FLAGS_USED))
     return;
 
   __callback_delete_assignment(id);

@@ -426,10 +426,11 @@ typedef struct __callback
   String name;
 } callback_t;
 
+// The address first: after a lone uint8_t it was padded to 6 bytes a slot.
 typedef struct __callback_assignment
 {
-  uint8_t slot_flags;
   address_t address;
+  uint8_t slot_flags;
   callback_id_t callback_id;
 } callback_assignment_t;
 
